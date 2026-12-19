@@ -13,7 +13,9 @@
     "build": "tsc -p tsconfig.build.json",
     "start:prod": "node dist/src/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint .",
+    "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
     "express": "^5.3.0",
@@ -21,9 +23,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^3.2.7"
   },
   "overrides": {

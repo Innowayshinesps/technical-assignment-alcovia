@@ -14,6 +14,8 @@ const studentId = z
   .describe("Student id such as 'ST012'. Get it from list_students; never guess it.");
 
 /** Strip control characters (keeps tab/newline) and collapse surrounding whitespace. */
+// Matching control characters is the whole point of this regex.
+// eslint-disable-next-line no-control-regex
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
 
 const pad4 = (n: number) => String(n).padStart(4, "0");

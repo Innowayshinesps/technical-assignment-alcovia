@@ -5,6 +5,7 @@ The eight tools behind the Alcovia assistant as an HTTP service (Node 20+, TypeS
 ```bash
 npm install && npm start     # http://localhost:3000  (PORT=4000 npm start to change)
 npm test                     # 193 tests, ~8 s
+npm run check                # typecheck + lint + tests
 ```
 
 `GET /tools` · `POST /tools/<name>` · `POST /reset` · `GET /health`. Successful actions append to `./actions_log.jsonl` (emptied by `/reset`). "Now" is `meta.json` (21 Dec 2026 10:00 IST), never the system clock. State is in memory; every start begins from the original data.
