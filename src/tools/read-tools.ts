@@ -36,6 +36,9 @@ export const listStudents = defineTool({
     .strict(),
   handler: ({ store, caller }, args) => {
     const query = normName(args.name ?? "");
+    if ((args.name ?? "").trim() && !query) {
+      throw new ToolError("invalid_request", "name must contain letters or digits, e.g. 'Aarav'.");
+    }
     const words = query ? query.split(" ") : [];
     const mine = accessibleStudents(store, caller);
     const matches = mine.filter((s) => {
@@ -191,7 +194,7 @@ export const searchFaqsTool = defineTool({
     "Search the Alcovia programme FAQ for general policy answers: fees and refunds, session length, reschedule rules, workshops, winter break, pausing, changing mentor, support hours, certificates, data privacy. " +
     "Pass the user's question in plain words. Returns the best-matching entries first, each with faq_id, question, answer and updated_at. " +
     "Only current policy is returned (outdated entries that a newer FAQ replaced are removed), and entries are filtered to what this user's role may see. " +
-    "An empty results list means the FAQ does not cover the question: say you don't know and offer escalate_to_coach; do not answer from memory. " +
+    "An empty results list means nothing matched: if the question is about a programme policy, retry ONCE with the key terms only (e.g. 'refund', 'reschedule notice'); if still empty, say you don't know and offer escalate_to_coach; never answer from memory. " +
     "This is general information, not about a particular student: use list_sessions, get_roadmap or get_progress for a student's own data. Read-only. Errors: invalid_request (empty query).",
   required: ["query"],
   schema: z.object({ query: z.string().trim().min(2).max(300).describe("The question in natural language, e.g. 'how long is a mentor session'.") }).strict(),

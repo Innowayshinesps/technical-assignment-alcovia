@@ -48,6 +48,13 @@ describe("envelope and HTTP behaviour", () => {
     expect(code(r.body)).toBe("invalid_request");
     expect(r.status).toBe(400);
   });
+  it("a client that sends JSON with a wrong or missing Content-Type still gets a proper answer", async () => {
+    const body = JSON.stringify({ caller_id: "P001", role: "parent", args: {} });
+    for (const ct of ["text/plain", "application/x-www-form-urlencoded"]) {
+      const res = await fetch(h.url + "/tools/list_students", { method: "POST", body, headers: { "content-type": ct } });
+      expect((await res.json()).ok).toBe(true);
+    }
+  });
   it("args may be omitted for tools that need none", async () => {
     expect((await post("/tools/list_students", JSON.stringify({ caller_id: "P001", role: "parent" }))).body.ok).toBe(true);
   });

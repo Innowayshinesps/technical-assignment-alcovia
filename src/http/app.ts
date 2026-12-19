@@ -33,7 +33,8 @@ export function createApp(store: Store, options: AppOptions = {}) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     next();
   });
-  app.use(express.json({ limit: "64kb" }));
+  // type: "*/*" so a client that forgets the Content-Type header still gets a proper answer.
+  app.use(express.json({ limit: "64kb", type: () => true }));
 
   app.get("/health", (_req, res) => {
     res.json(ok({ status: "up" }));

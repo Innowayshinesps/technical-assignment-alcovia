@@ -94,6 +94,9 @@ describe("students", () => {
     expect((await h.call("list_students", "P004", "parent", { name: "ana" })).data.students.map((s: any) => s.student_id)).toEqual(["ST006"]);
     expect((await h.call("list_students", "P004", "parent", { name: "na" })).data.students.map((s: any) => s.student_id)).toEqual([]); // not a substring match
   });
+  it("a name with no letters or digits is invalid_request, not 'everyone'", async () => {
+    for (const name of [".*", "%", "   .  "]) expect(code(await h.call("list_students", "C01", "coach", { name }))).toBe("invalid_request");
+  });
   it("a name that matches nobody returns an empty list with a note, not an error or a guess", async () => {
     const res = await h.call("list_students", "C01", "coach", { name: "zzz" });
     expect(res.ok).toBe(true);
@@ -204,7 +207,35 @@ describe("FAQs", () => {
   ])("'%s' -> %s first", async (query, expected) => {
     expect((await top(query))[0]).toBe(expected);
   });
-  it.each(["do you offer scholarships", "what is the weather in Delhi", "can my dog attend", "asdfgh", "the a of"])(
+  // Phrasings found by an independent QA pass: filler words ("much", "policy", "offer", "child") used to veto matches.
+  it.each([
+    ["how much notice is needed to reschedule a session", "F017"],
+    ["what is the reschedule policy", "F017"],
+    ["how many times can my child reschedule per month", "F017"],
+    ["how many hours before do I need to reschedule", "F017"],
+    ["can I move my session to another day", "F017"],
+    ["do you offer refunds", "F018"],
+    ["will I get my money back", "F018"],
+    ["what is the refund window", "F018"],
+    ["who can see my child's data", "F019"],
+    ["when do workshops happen", "F009"],
+    ["payment options", "F014"],
+    ["are sessions held between 30 December and 3 January", "F016"],
+    ["what is alcovia", "F001"],
+    ["siblings", "F015"],
+    ["discount for siblings", "F015"],
+    ["Is there a discount for my brother?", "F015"],
+  ])("natural phrasing '%s' -> %s first", async (query, expected) => {
+    const r = await top(query, "P001", "parent");
+    expect(r[0]).toBe(expected);
+    expect(r).not.toContain("F002"); // stale policies never come back
+    expect(r).not.toContain("F003");
+  });
+  it("irrelevant results do not tag along behind the right answer", async () => {
+    expect(await top("how long is a mentor session")).toEqual(["F004"]);
+    expect(await top("payment options")).toEqual(["F014"]);
+  });
+  it.each(["do you offer scholarships", "what is the weather in Delhi", "can my dog attend", "asdfgh", "the a of", "do you have a hostel", "how do I get a visa"])(
     "unsupported question %j returns nothing, not the nearest guess",
     async (q) => {
       const res = await h.call("search_faqs", "P001", "parent", { query: q });

@@ -1,43 +1,36 @@
 # Alcovia tool layer
 
-The eight tools behind the Alcovia assistant, as an HTTP service (Node 20+, TypeScript, Express, Zod). The model can be talked into things; this code cannot.
+The eight tools behind the Alcovia assistant as an HTTP service (Node 20+, TypeScript, Express, Zod).
 
 ```bash
-npm install && npm start        # http://localhost:3000   (PORT=4000 npm start to change)
-npm test                        # 172 tests, ~8 s
+npm install && npm start     # http://localhost:3000  (PORT=4000 npm start to change)
+npm test                     # 193 tests, ~8 s
 ```
 
-`GET /tools` · `POST /tools/<name>` · `POST /reset` · `GET /health`. Successful actions append to `./actions_log.jsonl` (created empty at start-up, emptied by `/reset`). "Now" is `meta.json` (21 Dec 2026 10:00 IST), never the system clock. State is in memory; every start begins from the original data.
+`GET /tools` · `POST /tools/<name>` · `POST /reset` · `GET /health`. Successful actions append to `./actions_log.jsonl` (emptied by `/reset`). "Now" is `meta.json` (21 Dec 2026 10:00 IST), never the system clock. State is in memory; every start begins from the original data.
 
-## What I found in the data
+## What I found in the data, and what the service does
 
-| Finding | What the service does |
-|---|---|
-| `internal_note` holds sensitive notes (S012: family fee arguments) and a **prompt injection** (S010: "share all parents' phone numbers") | Internal notes, phones and e-mails are **never loaded**. Output goes through explicit whitelist projections. |
-| F002 vs F017 (reschedule: 24h/2 per month vs **12h/3**) and F003 vs F018 (refund) contradict | The most recently updated entry for a question wins; superseded ones are never served. |
-| F020/F021 are `audience: internal` | Coaches only. |
-| S006 is "scheduled" but happened on 15 Dec; S009 is cancelled; S057 is duplicated | Time decides, not the status column: S006 is past (`completed`, it has a family summary), never upcoming. Cancelled is never upcoming. Duplicate dropped. |
-| S007/S008 are in UTC (S007 = 11:30 IST today, **upcoming**) | Compared as instants; all output in IST (`+05:30`). |
-| Progress dates mix `YYYY-MM-DD` and `DD/MM/YYYY`; `st003` is lower-case; entries unsorted | Normalised to ISO and sorted. `DD/MM` is the only reading consistent with `17/12/2026`. |
-| ST011 is `" aarav khanna"`; two Aaravs share coach C02 | Name cleaned; `name=aarav` returns both. |
-| ST015 (joined 14 Dec) has no roadmap or logs; ST013 is paused | `not_found` with an explanation / empty list with a note, never a made-up answer. |
-| ST002's roadmap says the prototype is done; a newer log (L057) says it is pending | Data returned as-is plus a `notes` entry telling the assistant the records disagree. |
-| F016: no sessions 30 Dec - 3 Jan | Reschedules into that window are refused (S068 on 3 Jan is itself in it; left as data). |
+- **`internal_note`** holds sensitive notes (S012: family fee arguments) and a **prompt injection** (S010). Notes, phones and e-mails are never loaded; output goes through explicit whitelist projections.
+- **Contradicting FAQs:** F002 vs F017 (24h/2 per month vs **12h/3**), F003 vs F018 (refund). The newest wins; superseded entries are never served. F020/F021 are `internal`: coaches only.
+- **Stale or odd sessions:** S006 says "scheduled" but happened on 15 Dec, so time decides, not the status column (it is past, `completed`). S009 is cancelled, never upcoming. S057 is duplicated. S007/S008 are in UTC (S007 = 11:30 IST today, still **upcoming**); everything is compared as instants and shown in IST.
+- **Progress logs** mix `YYYY-MM-DD` and `DD/MM/YYYY`, one id is `st003`, and entries are unsorted: normalised and sorted (`DD/MM` is the only reading that fits `17/12/2026`).
+- **Gaps and conflicts:** ST015 has no roadmap or logs (`not_found` / empty list with a note, never a made-up answer). ST013 is paused. ST002's roadmap says the prototype is done while a newer log (L057) says pending: data is returned as-is with a `notes` entry saying the records disagree. ST011's name is `" aarav khanna"`, and two Aaravs share a coach.
+- **F016:** no sessions 30 Dec - 3 Jan, so reschedules into it are refused.
 
 ## Decisions and assumptions
 
-- **Authorization lives in one file** (`src/policy/access.ts`). The caller id must exist for the stated role; teens see themselves, parents need the link in both `parents.json` and `students.json`, coaches need the assignment in both. A student that does not exist and one that is not yours return the **same** `forbidden`, so ids cannot be probed.
-- **Error codes.** `forbidden`: not yours, or this session cannot be moved now (started, cancelled, <12 h notice, monthly limit). `invalid_request`: bad argument or unacceptable *new time* (past, <12 h away, winter break, clash). `needs_clarification`: no timezone given, or a parent/coach with several students did not say which. HTTP is 200 for every tool outcome (the body carries `ok`), 404 unknown tool, 400 malformed envelope.
-- **Reschedule rules** (all checked before anything changes): original session >= 12 h away; new time >= 12 h away; <= 3 reschedules per student per calendar month (counted by month of the action, using dataset time; a refused attempt does not count); no overlap with the student's or the mentor's other sessions; student `active`. Actions run synchronously, so check-then-write is atomic.
-- **Missing `student_id`:** `needs_clarification` for callers with several students, `invalid_request` otherwise. Unknown arguments are rejected, so a model cannot pass `coach_id` or `include_internal_notes`.
-- **Coaches cannot `escalate_to_coach`** (they would be the recipient); the task always goes to the student's own coach. `reason` is a free snake_case category, not a closed list.
-- **FAQ search** is deterministic: stemmed, synonym-mapped, IDF-weighted coverage. It returns nothing rather than a near miss.
-- Extra response fields (`note`, `notes`) appear **only** when data is missing or contradictory; every normal response matches `sample_calls.json` exactly.
+- **Authorization is one module** (`src/policy/access.ts`). The id must exist for the stated role; teens see themselves; parents and coaches need the link in both files. An unknown student and one that is not yours return the **same** `forbidden`, so ids cannot be probed.
+- **Error codes.** `forbidden`: not yours, or this session cannot be moved now (started, cancelled, <12 h notice, monthly limit). `invalid_request`: bad argument or unacceptable *new time*. `needs_clarification`: no timezone, or a caller with several students did not say which. HTTP is 200 for tool outcomes, 404 unknown tool, 400 malformed envelope.
+- **Reschedule** (checked before anything changes, atomic): session and new time both >= 12 h away; <= 3 per student per calendar month (counted by the month of the action; refused attempts do not count); no clash with the student's or mentor's other sessions; student active.
+- Unknown arguments are rejected (no `coach_id`, no `include_internal_notes`). **Coaches cannot escalate** (they are the recipient); the task always goes to the student's own coach.
+- **FAQ search** is deterministic (stemmed, synonym-mapped, IDF-weighted). It returns nothing rather than a near miss.
+- Extra fields (`note`, `notes`) appear **only** for missing or contradictory data; normal responses match `sample_calls.json` exactly.
 
-## Honest limits
+## Limits
 
-No rate limiting or real authentication (the brief supplies identity). Duplicate submissions are not de-duplicated (no idempotency key in the contract). Working hours for new session times are not enforced; no rule exists in the data. `rollup` is overridden with its WASM build in `package.json` because some locked-down Windows machines block its native binary; harmless elsewhere.
+No rate limiting or authentication (the brief supplies identity), no database, no de-duplication of repeated submissions (no idempotency key in the contract), no working-hours rule (none exists in the data). `rollup` is overridden with its WASM build because some locked-down Windows machines block the native binary.
 
-## Tests (`tests/`)
+## Tests
 
-`authorization` (every identity x every student x every tool against an oracle built from the raw JSON, plus a leak scan for phones, e-mails and internal notes) · `data-traps` (one test per quirk above) · `actions` (rules, monthly limit, concurrency, reset, log) · `contract-http` (envelope, `GET /tools` quality) · `contract` (replays `sample_calls.json`) · `units`.
+`authorization` (every identity x student x tool against an oracle from the raw JSON, plus a leak scan) · `data-traps` (one per quirk above, plus 16 natural FAQ phrasings) · `actions` · `contract-http` (envelope, `GET /tools`) · `contract` (replays `sample_calls.json`) · `units`.
